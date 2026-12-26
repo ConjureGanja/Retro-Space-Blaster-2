@@ -119,7 +119,12 @@ async function main() {
     // Analogy: photocopying graph paper on the "crisp" setting, not "photo".
     let encodePath = src;
     const hiRes = src.replace(/\.png$/i, '@2x.png');
-    if (file.startsWith('rear/') && file.toLowerCase().endsWith('.png')) {
+    // Rear ships and foe stamps ship a nearest-neighbor @2x twin so a
+    // HiDPI glass gets real squares. The 1x file stays the master you edit.
+    if (
+      (file.startsWith('rear/') || file.startsWith('foes/')) &&
+      file.toLowerCase().endsWith('.png')
+    ) {
       if ((await mtime(hiRes)) > 0) encodePath = hiRes;
     }
 
@@ -135,7 +140,8 @@ async function main() {
 
     const width = WIDTH_OVERRIDES[file] ?? SPRITE_WIDTH;
     const isSvg = encodePath.toLowerCase().endsWith('.svg');
-    const pixelArt = file.startsWith('rear/');
+    // Rear plates and the foe stamps are graph paper. Don't blur the squares.
+    const pixelArt = file.startsWith('rear/') || file.startsWith('foes/');
 
     let input;
     if (isSvg) {
@@ -151,13 +157,18 @@ async function main() {
       withoutEnlargement: !isSvg,
       ...(pixelArt ? { kernel: 'nearest' } : {}),
     });
+    // Rear ships stay lossless. Foe frames are the same pixel language, but
+    // there are nearly two hundred of them, so a high-quality lossy WebP
+    // keeps the panels and still fits a Devvit upload.
     await resized
       .webp(
-        pixelArt
-          ? { lossless: true, effort: 5 }
-          : OPAQUE.has(file)
-            ? { quality: 80, effort: 5 }
-            : { quality: 88, alphaQuality: 100, effort: 5 }
+        file.startsWith('foes/')
+          ? { quality: 85, alphaQuality: 100, effort: 5 }
+          : pixelArt
+            ? { lossless: true, effort: 5 }
+            : OPAQUE.has(file)
+              ? { quality: 80, effort: 5 }
+              : { quality: 88, alphaQuality: 100, effort: 5 }
       )
       .toFile(out);
 
