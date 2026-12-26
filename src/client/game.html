@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Retro Space Blaster 2</title>
+    <title>Space Blaster 2</title>
     <!-- Styles + the pixel font are imported by game/main.js so Vite bundles them. -->
 </head>
 <body class="theme-neon">
 
     <!-- Level music streams on demand (preload="none") — no point spending a
          player's mobile data on 3.7 MB of BGM before they've even left the menu. -->
-    <audio id="bgm" src="/assets/music/bgm.mp3" loop preload="none"></audio>
+    <audio id="bgm" src="/assets/music/whispers.ogg" loop preload="none"></audio>
     <audio id="menu-bgm" src="/assets/music/StartMenuMusic.mp3" loop preload="auto"></audio>
 
     <div id="game-container">
@@ -54,6 +54,7 @@
              FIRE and SPECIAL on the right thumb. -->
         <div id="touch-controls">
             <div id="touch-move" aria-hidden="true"><span>MOVE</span></div>
+            <button id="btn-roll" type="button">ROLL</button>
             <button id="btn-special" type="button">SPECIAL</button>
             <button id="btn-fire" type="button">FIRE</button>
         </div>

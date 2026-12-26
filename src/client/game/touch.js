@@ -10,11 +10,23 @@
  * and the fire button is a real button, not "whatever your thumb is doing."
  */
 
-import { STATE, Runtime } from './config.js';
-import { Sound } from './audio.js';
-import { input, setAim } from './input.js';
+import {
+    releaseAllHeld,
+    requestTouchRoll,
+    setStick,
+    setTouchFire,
+    setTouchSpecial,
+} from './rail/controls.ts';
+import { pauseForOrientation } from './rail/shell.js';
 
-let heldForPortrait = false;
+// Each touch control registers how to let go of itself, so blur / a hidden tab /
+// hidden controls can drop everything in one call.
+const releasers = [];
+
+function releaseTouchControls() {
+    for (const release of releasers) release();
+    releaseAllHeld();
+}
 
 function wantsTouch() {
     const params = new URLSearchParams(location.search);
@@ -43,27 +55,19 @@ function applyOrientation() {
     document.body.classList.toggle('need-rotate', need);
     if (need) tryLockLandscape();
 
-    if (need && Runtime.state === STATE.PLAYING) {
-        heldForPortrait = true;
-        Runtime.state = STATE.PAUSED;
-        Sound.pauseBGM();
-    } else if (!need && heldForPortrait) {
-        heldForPortrait = false;
-        if (Runtime.state === STATE.PAUSED) {
-            Runtime.state = STATE.PLAYING;
-            Sound.resumeBGM();
-        }
-    }
+    // The shell owns pause state, so rotating can never fight the Esc menu.
+    pauseForOrientation(need);
 }
 
 /** Hold a button the same way a mouse button is held. */
-function holdButton(el, flag) {
+function holdButton(el, which) {
+    const set = which === 'fire' ? setTouchFire : setTouchSpecial;
     let down = false;
     const press = (e) => {
         e.preventDefault();
         e.stopPropagation();
         down = true;
-        input[flag] = true;
+        set(true);
         el.classList.add('held');
         if (e.pointerId !== undefined) el.setPointerCapture(e.pointerId);
     };
@@ -71,25 +75,58 @@ function holdButton(el, flag) {
         if (!down) return;
         if (e) e.preventDefault();
         down = false;
-        input[flag] = false;
+        set(false);
         el.classList.remove('held');
     };
     el.addEventListener('pointerdown', press);
     el.addEventListener('pointerup', release);
     el.addEventListener('pointercancel', release);
+    el.addEventListener('lostpointercapture', release);
+    releasers.push(() => release(null));
 }
 
-function bindMovePad(canvas) {
+/**
+ * Left thumb is a stick, not a cursor. The pad only covers the left of the
+ * glass — mapping it to "where the finger is" would trap the ship there.
+ */
+function bindMovePad() {
     const pad = document.getElementById('touch-move');
-    const aim = (touch) => setAim(canvas, touch.clientX, touch.clientY);
+    let origin = null;
+    // Which finger owns the pad. e.touches[0] is the first finger anywhere on the
+    // page, which is the FIRE thumb if FIRE was pressed first.
+    // Analogy: a coat-check ticket. Only the ticket you were handed at the start
+    // gets your coat back, not whoever happens to be first in the queue.
+    let ownerId = null;
+    const sens = 72;
+    const findOwner = (list) => {
+        for (const touch of list) if (touch.identifier === ownerId) return touch;
+        return null;
+    };
     pad.addEventListener('touchstart', (e) => {
         e.preventDefault();
-        aim(e.changedTouches[0]);
+        if (ownerId !== null) return;
+        const touch = e.changedTouches[0];
+        ownerId = touch.identifier;
+        origin = { x: touch.clientX, y: touch.clientY };
+        setStick(0, 0);
     }, { passive: false });
     pad.addEventListener('touchmove', (e) => {
         e.preventDefault();
-        aim(e.touches[0]);
+        if (!origin) return;
+        const touch = findOwner(e.touches);
+        if (!touch) return;
+        setStick((touch.clientX - origin.x) / sens, (touch.clientY - origin.y) / sens);
     }, { passive: false });
+    const end = (e) => {
+        // Only the owning finger lifting ends the steer.
+        if (e && ownerId !== null && !findOwner(e.changedTouches)) return;
+        origin = null;
+        ownerId = null;
+        setStick(0, 0);
+    };
+    pad.addEventListener('touchend', end);
+    pad.addEventListener('touchcancel', end);
+    releasers.push(() => end(null));
 }
 
 /**
@@ -99,9 +136,22 @@ function bindMovePad(canvas) {
 export function initTouch(canvas) {
     if (!wantsTouch()) return;
     document.body.classList.add('touch-ui');
-    holdButton(document.getElementById('btn-fire'), 'clickLeft');
-    holdButton(document.getElementById('btn-special'), 'clickRight');
-    bindMovePad(canvas);
+    holdButton(document.getElementById('btn-fire'), 'fire');
+    holdButton(document.getElementById('btn-special'), 'special');
+    const roll = document.getElementById('btn-roll');
+    if (roll) {
+        roll.addEventListener('pointerdown', (event) => {
+            event.preventDefault();
+            requestTouchRoll();
+            roll.classList.add('held');
+        });
+        roll.addEventListener('pointerup', () => roll.classList.remove('held'));
+    }
+    bindMovePad();
+    window.addEventListener('blur', releaseTouchControls);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) releaseTouchControls();
+    });
     window.addEventListener('resize', applyOrientation);
     window.addEventListener('orientationchange', applyOrientation);
     // A tap is the gesture some browsers require before they will lock.
@@ -116,4 +166,6 @@ export function initTouch(canvas) {
 export function syncTouchMode(playing) {
     if (document.body.classList.contains('playing') === playing) return;
     document.body.classList.toggle('playing', playing);
+    // Controls just disappeared: anything still "held" would otherwise stay held.
+    if (!playing) releaseTouchControls();
 }

@@ -26,6 +26,15 @@ export const SAVE_KEYS = [
   'theme',
   'introSeen',
   'hiscore',
+  'reduced',
+  'scheme',
+  'autoFire',
+  'rollKey',
+  'coach',
+  'xhair',
+  'xstyle',
+  'xcolor',
+  'assist',
 ] as const;
 
 /** Max serialized save size. The real save is ~1 KB; 16 KB leaves headroom. */
@@ -65,7 +74,27 @@ function validField(key: (typeof SAVE_KEYS)[number], value: unknown): boolean {
       return DIFFICULTY_IDS.some((id) => id === value);
     case 'hd':
     case 'introSeen':
+    case 'reduced':
+    case 'autoFire':
+    case 'xhair':
+    case 'assist':
       return typeof value === 'boolean';
+    case 'xstyle':
+      return value === 'cross' || value === 'chevron' || value === 'dot';
+    case 'xcolor':
+      return (
+        value === 'cyan' ||
+        value === 'green' ||
+        value === 'amber' ||
+        value === 'white' ||
+        value === 'magenta'
+      );
+    case 'scheme':
+      return value === 'auto' || value === 'keyboard' || value === 'mouse' || value === 'touch';
+    case 'rollKey':
+      return value === 'q' || value === 'e' || value === 'r';
+    case 'coach':
+      return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 4;
     case 'volMusic':
     case 'volSfx':
       return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
